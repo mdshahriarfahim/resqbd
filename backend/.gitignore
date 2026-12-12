@@ -1,0 +1,12 @@
+node_modules
+.env
+uploads/*
+!uploads/.gitkeep
+!uploads/incidents/
+uploads/incidents/*
+!uploads/incidents/.gitkeep
+!uploads/site/
+uploads/site/*
+!uploads/site/.gitkeep
+*.log
+.DS_Store
