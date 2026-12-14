@@ -1,4 +1,5 @@
 import User from "../models/User.js";
+import ReporterStrike from "../models/ReporterStrike.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { sendOk } from "../utils/response.js";
@@ -20,5 +21,7 @@ export const setUserStatus = asyncHandler(async (req, res) => {
   if (String(req.params.id) === String(req.user._id)) throw new ApiError(400, "You cannot deactivate your own account");
   const user = await User.findByIdAndUpdate(req.params.id, { $set: { isActive: req.body.isActive } }, { new: true });
   if (!user) throw new ApiError(404, "User not found");
+  // re-activating a user also clears their false-report strikes
+  if (user.isActive && user.phone) await ReporterStrike.deleteOne({ phone: user.phone });
   sendOk(res, { user }, user.isActive ? "User activated" : "User deactivated");
 });

@@ -199,6 +199,8 @@ export function IncidentDetails({ incident }: { incident: Incident }) {
         <div className="rounded-lg border border-border bg-card p-4">
           <IncidentSummary incident={incident} />
           <p className="mt-4 text-sm leading-6 text-muted-foreground">{incident.description}</p>
+          {(incident.photoUrl || incident.videoUrl) && <div className="mt-4 grid gap-3 sm:grid-cols-2">{incident.photoUrl && <img src={incident.photoUrl} alt="Live evidence" className="aspect-video w-full rounded-md object-cover" />}{incident.videoUrl && <video src={incident.videoUrl} controls playsInline className="aspect-video w-full rounded-md bg-black object-cover" />}</div>}
+{(incident.reportCount ?? 1) > 1 && <p className="mt-3 text-xs font-semibold text-primary">{incident.reportCount} people reported this emergency</p>}
           <div className="mt-4 grid gap-3 text-xs sm:grid-cols-2">
             <p className="flex items-center gap-2 text-muted-foreground"><MapPin className="h-4 w-4 text-primary" />{incident.location.address ?? `${incident.location.lat}, ${incident.location.lng}`}</p>
             <p className="flex items-center gap-2 text-muted-foreground"><Clock3 className="h-4 w-4 text-primary" />{new Date(incident.createdAt).toLocaleString(lang === "bn" ? "bn-BD" : "en-BD")}</p>

@@ -66,6 +66,12 @@ export type Incident = {
   location: { lat: number; lng: number; address?: string; district?: string };
   priority?: { score: number; level: string; breakdown?: Breakdown; explanation?: string };
   reporter?: any;
+    reporterName?: string;
+  reporterPhone?: string;
+  photoUrl?: string;
+  videoUrl?: string;
+  reportCount?: number;
+  falseReport?: boolean;
   createdAt: string;
 };
 export type Assignment = {

@@ -10,6 +10,19 @@ const historySchema = new mongoose.Schema(
   { _id: false }
 );
 
+const extraReportSchema = new mongoose.Schema(
+  {
+    reporter: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    reporterName: String,
+    reporterPhone: String,
+    description: String,
+    photoUrl: String,
+    videoUrl: String,
+    at: { type: Date, default: Date.now },
+  },
+  { _id: false }
+);
+
 const incidentSchema = new mongoose.Schema(
   {
     trackingId: { type: String, required: true, unique: true },
@@ -34,6 +47,13 @@ const incidentSchema = new mongoose.Schema(
     reporterName: { type: String, trim: true },
     reporterPhone: { type: String, trim: true },
     photoUrl: String,
+    videoUrl: String,
+    // how many different people reported this same emergency (duplicates are merged)
+    reportCount: { type: Number, default: 1 },
+    extraReports: [extraReportSchema],
+    falseReport: { type: Boolean, default: false },
+    markedFalseAt: Date,
+    markedFalseBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     statusHistory: [historySchema],
     dispatchAttempts: { type: Number, default: 0 },
     lastDispatchAt: Date,

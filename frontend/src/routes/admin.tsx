@@ -108,7 +108,7 @@ function IncidentsBoard() {
     queryFn: () => api<{ items: Incident[] }>("/incidents?sort=priority&limit=50"),
   });
   const act = useMutation({
-    mutationFn: ({ id, kind }: { id: string; kind: "rematch" | "close" | "cancel" }) =>
+    mutationFn: ({ id, kind }: { id: string; kind: "rematch" | "close" | "cancel" | "false-report" }) =>
       kind === "cancel"
         ? api(`/incidents/${id}/cancel`, { method: "PATCH", body: { reason: "Cancelled by admin" } })
         : api(`/incidents/${id}/${kind}`, { method: "POST", body: {} }),
@@ -199,6 +199,16 @@ function IncidentsBoard() {
               {sel === i._id && (
                 <div className="mt-3 space-y-2">
                   <p className="text-sm">{i.description}</p>
+                                    <p className="text-xs text-muted-foreground">
+                    Reporter: {i.reporterName ?? i.reporter?.name ?? "Guest"} · {i.reporterPhone ?? i.reporter?.phone ?? "—"}
+                    {(i.reportCount ?? 1) > 1 ? ` · ${i.reportCount} reports` : ""}
+                  </p>
+                  {(i.photoUrl || i.videoUrl) && (
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {i.photoUrl && <img src={i.photoUrl} alt="Live evidence" className="aspect-video w-full rounded-md object-cover" />}
+                      {i.videoUrl && <video src={i.videoUrl} controls playsInline className="aspect-video w-full rounded-md bg-black object-cover" />}
+                    </div>
+                  )}
                   <ScoreBreakdown score={i.priority?.score} breakdown={i.priority?.breakdown} />
                   <div className="flex flex-wrap gap-2">
                     {OPEN.includes(i.status) && (
@@ -214,6 +224,20 @@ function IncidentsBoard() {
                     {OPEN.includes(i.status) && i.status !== "ON_SCENE" && (
                       <Button size="sm" variant="ghost" className="text-destructive" onClick={() => act.mutate({ id: i._id, kind: "cancel" })}>
                         {t("cancel")}
+                      </Button>
+                    )}
+                    {!i.falseReport && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-destructive"
+                        onClick={() => {
+                          if (window.confirm("Mark this as a false report? The reporter gets a strike and is blocked after 3 strikes.")) {
+                            act.mutate({ id: i._id, kind: "false-report" });
+                          }
+                        }}
+                      >
+                        False report
                       </Button>
                     )}
                   </div>

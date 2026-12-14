@@ -146,10 +146,8 @@ function SignUpForm({ onDone, onSwitch }: { onDone: () => void; onSwitch: () => 
           skills: services,
         },
       });
-      const user = await login(form.phone.trim(), form.password);
-      toast.success("Your team is registered. Welcome to ResQBD.");
-      onDone();
-      navigate({ to: homeFor(user.role) });
+            toast.success("Registration submitted. Please wait for admin approval, then sign in.");
+      onSwitch();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Registration failed");
     } finally {

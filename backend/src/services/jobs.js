@@ -46,8 +46,11 @@ async function tick() {
           type: inc.type,
           severity: inc.severity,
           district: inc.location?.district,
+
           createdAt: inc.createdAt,
+          reportCount: inc.reportCount,
         });
+        
         if (p.score !== inc.priority?.score) {
           inc.priority = p;
           await inc.save();

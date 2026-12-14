@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Camera, Check, Crosshair, FileImage, MapPin, Siren, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, ChevronUp, Copy, Crosshair, MapPin, Search, Siren } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,9 +9,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { RoleGate } from "@/components/RoleGate";
 import { ClientMap } from "@/components/ClientMap";
 import { EmergencyIcon } from "@/components/EmergencyIcon";
-import { IncidentDetails, IncidentSummary, Panel, ScoreBreakdown } from "@/components/Bits";
+import { IncidentDetails, IncidentSummary, Panel, ScoreBreakdown, StatusBadge } from "@/components/Bits";
 import { api, INCIDENT_TYPES, SEVERITIES, type Incident } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { useAuth } from "@/lib/auth";
+import { LiveCamera } from "@/components/LiveCamera";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/citizen")({
@@ -22,57 +24,153 @@ export const Route = createFileRoute("/citizen")({
     { property: "og:description", content: "Send an emergency report with location and live tracking." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),
-  component: () => <RoleGate role="CITIZEN"><CitizenPortal /></RoleGate>,
+  component: CitizenPortal,
 });
-
-const steps = ["Incident", "Location", "Details", "Review"];
 
 function CitizenPortal() {
   const [selected, setSelected] = useState<Incident | null>(null);
-  return <div className="bg-workspace"><div className="mx-auto max-w-7xl px-4 py-6 lg:px-6"><div className="mb-6"><p className="text-xs font-semibold text-primary">Citizen Portal</p><h1 className="mt-1 font-display text-2xl font-semibold">Emergency Response</h1><p className="mt-1 text-sm text-muted-foreground">Report a new incident or follow an active response.</p></div>{selected ? <div><Button variant="ghost" className="mb-3" onClick={() => setSelected(null)}><ArrowLeft />Back to incidents</Button><IncidentDetails incident={selected} /></div> : <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(360px,.8fr)]"><SosWizard /><MyIncidents onSelect={setSelected} /></div>}</div></div>;
+  const { user } = useAuth();
+  return <div className="bg-workspace"><div className="mx-auto max-w-7xl px-4 py-6 lg:px-6"><div className="mb-6"><p className="text-xs font-semibold text-primary">Citizen Portal</p><h1 className="mt-1 font-display text-2xl font-semibold">Emergency Response</h1><p className="mt-1 text-sm text-muted-foreground">Report a new incident or follow an active response.</p></div>{selected ? <div><Button variant="ghost" className="mb-3" onClick={() => setSelected(null)}><ArrowLeft />Back to incidents</Button><IncidentDetails incident={selected} /></div> : <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(360px,.8fr)]"><SosWizard />{user ? <MyIncidents onSelect={setSelected} /> : <TrackById />}</div>}</div></div>;
 }
 
 function SosWizard() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const { user } = useAuth();
   const queryClient = useQueryClient();
-  const [step, setStep] = useState(0);
-  const [type, setType] = useState("ROAD_ACCIDENT");
+  const [type, setType] = useState("");
   const [severity, setSeverity] = useState("HIGH");
   const [description, setDescription] = useState("");
-  const [contact, setContact] = useState("");
+  const [contact, setContact] = useState(user?.phone ?? "");
   const [address, setAddress] = useState("");
-  const [district, setDistrict] = useState("Dhaka");
+  const [district, setDistrict] = useState("");
   const [pin, setPin] = useState({ lat: 23.7461, lng: 90.3742 });
+  const [located, setLocated] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [showMap, setShowMap] = useState(false);
+  const [more, setMore] = useState(false);
   const [photo, setPhoto] = useState<File | null>(null);
+  const [video, setVideo] = useState<File | null>(null);
+  const [merged, setMerged] = useState(false);
   const [last, setLast] = useState<Incident | null>(null);
+  const addressTouched = useRef(false);
+
   const gps = () => {
-    if (!navigator.geolocation) { toast.error("GPS not available"); return; }
-    navigator.geolocation.getCurrentPosition((position) => setPin({ lat: +position.coords.latitude.toFixed(6), lng: +position.coords.longitude.toFixed(6) }), (error) => toast.error(error.message), { enableHighAccuracy: true, timeout: 10000 });
+    if (!navigator.geolocation) { toast.error("GPS not available. Tap the map to set the location."); setShowMap(true); return; }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => { setPin({ lat: +position.coords.latitude.toFixed(6), lng: +position.coords.longitude.toFixed(6) }); setLocated(true); setLocating(false); },
+      () => { setLocating(false); setShowMap(true); toast.error("Could not get your location. Tap the map to set it."); },
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
   };
   useEffect(() => { gps(); }, []);
+
+  // Fill in district and address automatically from the pin (best effort, never blocks the report).
+  useEffect(() => {
+    if (!located) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&addressdetails=1&accept-language=en&lat=${pin.lat}&lon=${pin.lng}`, { signal: controller.signal });
+        if (!response.ok) return;
+        const data = await response.json();
+        const found = data.address?.state_district || data.address?.county || data.address?.city || data.address?.state;
+        if (found) setDistrict(String(found).replace(/\s+(District|Division|Zila|Zilla)$/i, ""));
+        if (data.display_name && !addressTouched.current) setAddress(String(data.display_name).split(",").slice(0, 3).join(",").trim());
+      } catch { /* ignore */ }
+    }, 700);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [pin.lat, pin.lng, located]);
+
   const mutation = useMutation({
     mutationFn: () => {
       const form = new FormData();
       form.append("type", type); form.append("severity", severity);
-      form.append("description", contact ? `${description}\nContact: ${contact}` : description);
+      form.append("description", description);
+      if (contact) form.append("reporterPhone", contact);
       form.append("latitude", String(pin.lat)); form.append("longitude", String(pin.lng));
       if (address) form.append("address", address); if (district) form.append("district", district);
       if (photo) form.append("photo", photo);
-      return api<{ incident: Incident }>("/incidents", { method: "POST", form });
+      if (video) form.append("video", video);
+      return api<{ incident: Incident; merged?: boolean; alreadyReported?: boolean }>("/incidents", { method: "POST", form });
     },
-    onSuccess: (data) => { toast.success(`Emergency reported · ${data.incident.trackingId}`); setLast(data.incident); setDescription(""); setPhoto(null); queryClient.invalidateQueries({ queryKey: ["my-incidents"] }); },
+    onSuccess: (data) => { toast.success(data.alreadyReported ? "You already reported this emergency" : `Emergency reported · ${data.incident.trackingId}`); setMerged(!!data.merged); setLast(data.incident); setDescription(""); setPhoto(null); setVideo(null); queryClient.invalidateQueries({ queryKey: ["my-incidents"] }); },
     onError: (error) => toast.error(error instanceof Error ? error.message : "Unable to report emergency"),
   });
-  const canContinue = step === 0 || step === 1 || (step === 2 && description.trim().length >= 10);
-  return <Panel className="overflow-hidden p-0"><div className="border-b border-border px-5 py-4"><div className="flex items-center justify-between"><div><h2 className="font-display text-lg font-semibold">Report Emergency</h2><p className="mt-1 text-xs text-muted-foreground">Your quick report helps responders act immediately.</p></div><span className="grid h-10 w-10 place-items-center rounded-md bg-critical-soft text-critical"><Siren /></span></div><ol className="mt-5 grid grid-cols-4 gap-1">{steps.map((label, index) => <li key={label} className="min-w-0"><div className="flex items-center"><span className={cn("grid h-6 w-6 shrink-0 place-items-center rounded-full text-[10px] font-bold", index <= step ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>{index < step ? <Check className="h-3 w-3" /> : index + 1}</span>{index < 3 && <span className={cn("h-px flex-1", index < step ? "bg-primary" : "bg-border")} />}</div><p className={cn("mt-1 truncate text-[10px]", index === step ? "font-semibold text-primary" : "text-muted-foreground")}>{label}</p></li>)}</ol></div>
-    <div className="min-h-[31rem] p-5">
-      {step === 0 && <div><h3 className="text-sm font-semibold">What type of emergency is this?</h3><p className="mt-1 text-xs text-muted-foreground">Choose the closest category and severity.</p><div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">{INCIDENT_TYPES.map((item) => <Button key={item} type="button" variant="outline" onClick={() => setType(item)} className={cn("h-24 flex-col whitespace-normal p-3", type === item && "border-primary bg-primary-soft text-primary ring-1 ring-primary")}><EmergencyIcon type={item} /><span className="text-[11px]">{t(item)}</span></Button>)}</div><div className="mt-6"><label className="text-xs font-semibold">{t("severity")}</label><div className="mt-2 grid grid-cols-4 gap-2">{SEVERITIES.map((item) => <Button key={item} type="button" variant="outline" size="sm" onClick={() => setSeverity(item)} className={cn(severity === item && item === "CRITICAL" && "border-critical bg-critical-soft text-critical", severity === item && item === "HIGH" && "border-high bg-high-soft text-high", severity === item && item === "MEDIUM" && "border-medium bg-medium-soft text-medium-foreground", severity === item && item === "LOW" && "border-low bg-low-soft text-low")}>{t(item)}</Button>)}</div></div></div>}
-      {step === 1 && <div><div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3"><div><h3 className="text-sm font-semibold">Where is the emergency?</h3><p className="mt-1 text-xs text-muted-foreground">Move the map pin or use your current location.</p></div><Button type="button" size="sm" variant="outline" onClick={gps}><Crosshair />Use Current Location</Button></div><div className="mt-4 grid gap-3 sm:grid-cols-2"><Input placeholder={t("address")} value={address} onChange={(event) => setAddress(event.target.value)} /><Input placeholder={t("district")} value={district} onChange={(event) => setDistrict(event.target.value)} /></div><ClientMap pin={pin} onPick={(lat, lng) => setPin({ lat: +lat.toFixed(6), lng: +lng.toFixed(6) })} zoom={14} className="mt-4 h-80" /><p className="mt-2 flex items-center gap-1 text-[10px] text-muted-foreground"><MapPin className="h-3 w-3" />{pin.lat.toFixed(5)}, {pin.lng.toFixed(5)}</p></div>}
-      {step === 2 && <div><h3 className="text-sm font-semibold">Add details</h3><p className="mt-1 text-xs text-muted-foreground">Describe what responders should know before arrival.</p><label className="mt-5 block text-xs font-semibold">{t("description")}</label><Textarea className="mt-2 min-h-32" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={950} placeholder="Describe hazards, injuries, and access information…" /><p className="mt-1 text-right text-[10px] text-muted-foreground">{description.length}/950</p><label className="mt-4 block text-xs font-semibold">{t("contact")}</label><Input className="mt-2" value={contact} onChange={(event) => setContact(event.target.value)} placeholder="01XXXXXXXXX" /><label className="mt-4 flex min-h-32 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-input bg-muted/40 p-5 text-center"><Camera className="h-7 w-7 text-primary" /><span className="mt-2 text-sm font-semibold">Add photo or evidence</span><span className="mt-1 text-xs text-muted-foreground">Tap to select an image</span><input type="file" accept="image/*" className="sr-only" onChange={(event) => setPhoto(event.target.files?.[0] ?? null)} /></label>{photo && <div className="mt-2 flex items-center gap-2 rounded-md bg-primary-soft p-2 text-xs text-primary"><FileImage className="h-4 w-4" /><span className="min-w-0 flex-1 truncate">{photo.name}</span><Button type="button" size="icon" variant="ghost" onClick={() => setPhoto(null)}><X /></Button></div>}</div>}
-      {step === 3 && <div><h3 className="text-sm font-semibold">Review your report</h3><p className="mt-1 text-xs text-muted-foreground">Confirm the details below before alerting responders.</p><div className="mt-5 grid gap-3 sm:grid-cols-2"><div className="rounded-lg border border-border p-4"><p className="text-[10px] uppercase text-muted-foreground">Emergency</p><div className="mt-2 flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-md bg-critical-soft text-critical"><EmergencyIcon type={type} /></span><div><p className="text-sm font-semibold">{t(type)}</p><p className="text-xs text-muted-foreground">{t(severity)} severity</p></div></div></div><div className="rounded-lg border border-border p-4"><p className="text-[10px] uppercase text-muted-foreground">Location</p><p className="mt-2 text-sm font-semibold">{address || "Pinned location"}</p><p className="text-xs text-muted-foreground">{district} · {pin.lat.toFixed(4)}, {pin.lng.toFixed(4)}</p></div></div><div className="mt-3 rounded-lg border border-border p-4"><p className="text-[10px] uppercase text-muted-foreground">Details</p><p className="mt-2 text-sm leading-6">{description}</p>{photo && <p className="mt-2 flex items-center gap-2 text-xs text-primary"><FileImage className="h-4 w-4" />{photo.name}</p>}</div>{last && <div className="mt-4"><ScoreBreakdown score={last.priority?.score} breakdown={last.priority?.breakdown} title={`${t("priority")} · ${last.trackingId}`} /></div>}</div>}
-    </div>
-    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-t border-border px-5 py-4"><Button type="button" variant="outline" disabled={step === 0 || mutation.isPending} onClick={() => setStep((value) => Math.max(0, value - 1))}><ArrowLeft />Back</Button><span className="text-center text-[10px] text-muted-foreground">Step {step + 1} of 4</span>{step < 3 ? <Button type="button" disabled={!canContinue} onClick={() => { if (step === 2 && description.trim().length < 10) { toast.error("Description must be at least 10 characters"); return; } setStep((value) => Math.min(3, value + 1)); }}>Continue<ArrowRight /></Button> : <Button type="button" disabled={mutation.isPending} onClick={() => mutation.mutate()}><Siren />{mutation.isPending ? t("sending") : "Submit Emergency"}</Button>}</div>
-  </Panel>;
+
+  const phoneOk = !!user || /^(\+?88)?01[3-9]\d{8}$/.test(contact.replace(/[\s-]/g, ""));
+  const canSend = !!type && located && phoneOk;
+  const hint = !type ? "Choose what happened." : !located ? "Waiting for your location…" : !phoneOk ? "Enter a valid phone number so responders can call you." : "Use only for real emergencies. False reports lead to a block. For immediate danger also call 999.";
+  const templates = [
+    ["People are trapped", "মানুষ আটকে আছে"], ["Someone is injured", "কেউ আহত হয়েছে"], ["Fire is spreading", "আগুন ছড়াচ্ছে"],
+    ["Water level is rising", "পানি বাড়ছে"], ["Ambulance needed", "অ্যাম্বুলেন্স দরকার"], ["Road is blocked", "রাস্তা বন্ধ"],
+  ] as const;
+
+  if (last) return <TrackingCard incident={last} merged={merged} onAgain={() => { setLast(null); setMerged(false); setType(""); setMore(false); }} />;
+
+  return (
+    <Panel className="overflow-hidden p-0">
+      <div className="flex items-center justify-between border-b border-border px-5 py-4">
+        <div><h2 className="font-display text-lg font-semibold">Report Emergency</h2><p className="mt-1 text-xs text-muted-foreground">One screen, one tap.</p></div>
+        <span className="grid h-10 w-10 place-items-center rounded-md bg-critical-soft text-critical"><Siren /></span>
+      </div>
+
+      <div className="space-y-6 p-5">
+        <section>
+          <h3 className="text-sm font-semibold">1. What happened?</h3>
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {INCIDENT_TYPES.map((item) => <Button key={item} type="button" variant="outline" onClick={() => setType(item)} className={cn("h-24 flex-col whitespace-normal p-3", type === item && "border-primary bg-primary-soft text-primary ring-1 ring-primary")}><EmergencyIcon type={item} /><span className="text-[11px]">{t(item)}</span></Button>)}
+          </div>
+          <label className="mt-4 block text-xs font-semibold">{t("severity")}</label>
+          <div className="mt-2 grid grid-cols-4 gap-2">
+            {SEVERITIES.map((item) => <Button key={item} type="button" variant="outline" size="sm" onClick={() => setSeverity(item)} className={cn(severity === item && item === "CRITICAL" && "border-critical bg-critical-soft text-critical", severity === item && item === "HIGH" && "border-high bg-high-soft text-high", severity === item && item === "MEDIUM" && "border-medium bg-medium-soft text-medium-foreground", severity === item && item === "LOW" && "border-low bg-low-soft text-low")}>{t(item)}</Button>)}
+          </div>
+        </section>
+
+        <section>
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-sm font-semibold">2. Where are you?</h3>
+            <Button type="button" size="sm" variant="outline" onClick={gps} disabled={locating}><Crosshair />{locating ? "Locating…" : "Use my location"}</Button>
+          </div>
+          <p className="mt-2 flex items-start gap-1 text-xs text-muted-foreground">
+            {located ? <><Check className="mt-0.5 h-3 w-3 shrink-0 text-primary" /><span>Location detected{district ? ` · ${district}` : ""}{address ? ` · ${address}` : ""}</span></> : <><MapPin className="mt-0.5 h-3 w-3 shrink-0" /><span>Waiting for your location. Allow location access, or set it on the map.</span></>}
+          </p>
+          <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={() => setShowMap((value) => !value)}>{showMap ? "Hide map" : "Change location on map"}</Button>
+          {showMap && (
+            <div className="mt-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input placeholder={t("address")} value={address} onChange={(event) => { addressTouched.current = true; setAddress(event.target.value); }} />
+                <Input placeholder={t("district")} value={district} onChange={(event) => setDistrict(event.target.value)} />
+              </div>
+              <ClientMap pin={pin} onPick={(lat, lng) => { setPin({ lat: +lat.toFixed(6), lng: +lng.toFixed(6) }); setLocated(true); }} zoom={14} className="mt-3 h-64" />
+              <p className="mt-2 flex items-center gap-1 text-[10px] text-muted-foreground"><MapPin className="h-3 w-3" />{pin.lat.toFixed(5)}, {pin.lng.toFixed(5)}</p>
+            </div>
+          )}
+        </section>
+
+        <section>
+          <h3 className="text-sm font-semibold">3. Your phone number{!user && " *"}</h3>
+          <Input className="mt-2" value={contact} onChange={(event) => setContact(event.target.value)} placeholder="01XXXXXXXXX" inputMode="tel" />
+          {!user && !phoneOk && <p className="mt-1 text-[11px] text-destructive">Responders need this number to call you.</p>}
+        </section>
+
+        <section>
+          <h3 className="text-sm font-semibold">4. Add details, photo or video</h3>
+          <Textarea className="mt-2 min-h-28" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={950} placeholder="Hazards, injuries, how to reach you…" />
+          <p className="mt-1 text-right text-[10px] text-muted-foreground">{description.length}/950</p>
+          <div className="mt-2 flex flex-wrap gap-2">{templates.map(([en, bn]) => { const text = lang === "bn" ? bn : en; return <Button key={en} type="button" size="sm" variant="outline" className="h-7 rounded-full px-3 text-[11px]" onClick={() => setDescription((d) => d.includes(text) ? d : `${d ? `${d.trimEnd()}. ` : ""}${text}`)}>{text}</Button>; })}</div>
+          <LiveCamera photo={photo} video={video} onPhoto={setPhoto} onVideo={setVideo} />
+        </section>
+      </div>
+
+      <div className="border-t border-border px-5 py-4">
+        <Button type="button" size="lg" variant="destructive" className="h-14 w-full text-base font-bold" disabled={!canSend || mutation.isPending} onClick={() => mutation.mutate()}>
+          <Siren />{mutation.isPending ? t("sending") : "SEND SOS"}
+        </Button>
+        <p className={cn("mt-2 text-center text-[10px]", canSend ? "text-muted-foreground" : "text-destructive")}>{hint}</p>
+      </div>
+    </Panel>
+  );
 }
 
 function MyIncidents({ onSelect }: { onSelect: (incident: Incident) => void }) {
@@ -81,4 +179,63 @@ function MyIncidents({ onSelect }: { onSelect: (incident: Incident) => void }) {
   const query = useQuery({ queryKey: ["my-incidents"], queryFn: () => api<{ items: Incident[] }>("/incidents/my?limit=30"), refetchInterval: 30000 });
   const cancel = useMutation({ mutationFn: (id: string) => api(`/incidents/${id}/cancel`, { method: "PATCH", body: { reason: "Cancelled by citizen" } }), onSuccess: () => { toast.success("Incident cancelled"); queryClient.invalidateQueries({ queryKey: ["my-incidents"] }); }, onError: (error) => toast.error(error instanceof Error ? error.message : "Unable to cancel") });
   return <Panel title={t("myIncidents")}><div className="space-y-3">{query.isLoading && [1, 2, 3].map((item) => <div key={item} className="h-20 animate-pulse rounded-lg bg-muted" />)}{query.error && <p className="rounded-md bg-critical-soft p-3 text-sm text-critical">{(query.error as Error).message}</p>}{query.data && !query.data.items.length && <p className="py-12 text-center text-sm text-muted-foreground">{t("none")}</p>}{query.data?.items.map((incident) => { const canCancel = ["REPORTED", "PRIORITIZED", "MATCHING", "ASSIGNED", "ESCALATED", "ACCEPTED", "EN_ROUTE"].includes(incident.status); return <div key={incident._id} className="rounded-lg border border-border p-3 transition hover:border-primary"><button type="button" className="w-full text-left" onClick={() => onSelect(incident)}><IncidentSummary incident={incident} /></button><div className="mt-3 flex items-center justify-between border-t border-border pt-3"><span className="text-[10px] text-muted-foreground">{new Date(incident.createdAt).toLocaleString()}</span><div className="flex gap-1"><Button size="sm" variant="ghost" onClick={() => onSelect(incident)}>Track</Button>{canCancel && <Button size="sm" variant="ghost" className="text-destructive" disabled={cancel.isPending} onClick={() => confirm(t("cancelConfirm")) && cancel.mutate(incident._id)}>{t("cancel")}</Button>}</div></div></div>; })}</div></Panel>;
+}
+function TrackingCard({ incident, merged, onAgain }: { incident: Incident; merged: boolean; onAgain: () => void }) {
+  const reports = (incident as any).reportCount ?? 1;
+  const copy = () => {
+    void navigator.clipboard?.writeText(incident.trackingId).then(() => toast.success("Tracking ID copied"), () => toast.error("Copy failed"));
+  };
+  return (
+    <Panel className="text-center">
+      <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-primary-soft text-primary"><Check /></span>
+      <h2 className="mt-3 font-display text-lg font-semibold">{merged ? "Your report was added" : "Help is being arranged"}</h2>
+      <p className="mt-1 text-xs text-muted-foreground">
+        {merged ? `A similar emergency was already reported nearby. ${reports} people have reported it, which raises its priority.` : "Responders are being notified. Keep your phone nearby."}
+      </p>
+      <p className="mt-5 text-[10px] uppercase text-muted-foreground">Your tracking ID</p>
+      <p className="mt-1 select-all font-mono text-3xl font-bold tracking-wider text-primary">{incident.trackingId}</p>
+      <div className="mt-3 flex flex-wrap justify-center gap-2">
+        <Button type="button" variant="outline" size="sm" onClick={copy}><Copy />Copy ID</Button>
+        <Button type="button" size="sm" onClick={onAgain}>Report another</Button>
+      </div>
+      <p className="mt-4 text-[11px] text-muted-foreground">Save this ID. You can check the status with it any time. In a life-threatening situation please also call 999.</p>
+      <div className="mt-4 text-left"><ScoreBreakdown score={incident.priority?.score} breakdown={incident.priority?.breakdown} title={`Priority · ${incident.trackingId}`} /></div>
+    </Panel>
+  );
+}
+
+// Guests have no "My incidents" list, so they can look up a report with its tracking ID.
+function TrackById() {
+  const [id, setId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [found, setFound] = useState<any>(null);
+  const find = async () => {
+    if (!id.trim()) return;
+    setBusy(true);
+    try {
+      const data = await api<{ incident: any }>(`/incidents/track/${encodeURIComponent(id.trim().toUpperCase())}`);
+      setFound(data.incident);
+    } catch (error) {
+      setFound(null);
+      toast.error(error instanceof Error ? error.message : "Report not found");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Panel title="Track a report">
+      <p className="text-xs text-muted-foreground">Reporting without an account? Enter your tracking ID to see the status. Sign in to keep a history of your reports.</p>
+      <div className="mt-3 flex gap-2">
+        <Input value={id} onChange={(event) => setId(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void find(); }} placeholder="RQ-261213-XXXXX" />
+        <Button type="button" onClick={find} disabled={busy}><Search />{busy ? "…" : "Find"}</Button>
+      </div>
+      {found && (
+        <div className="mt-4 space-y-2 rounded-md border border-border p-3 text-xs">
+          <div className="flex items-center justify-between"><span className="font-mono font-semibold">{found.trackingId}</span><StatusBadge status={found.status} /></div>
+          <p className="text-muted-foreground">{String(found.type).replace(/_/g, " ")} · {found.location?.district ?? found.location?.address ?? "Bangladesh"}{found.reportCount > 1 ? ` · ${found.reportCount} reports` : ""}</p>
+          <ul className="space-y-1">{(found.statusHistory ?? []).map((h: any, index: number) => <li key={index} className="flex justify-between gap-2"><span>{h.note || h.status}</span><span className="shrink-0 text-muted-foreground">{new Date(h.at).toLocaleTimeString()}</span></li>)}</ul>
+        </div>
+      )}
+    </Panel>
+  );
 }

@@ -46,3 +46,22 @@ export const SKILL_KEYWORDS = {
   MISSING_PERSON: ["search", "missing"],
   OTHER: [],
 };
+
+// ---- Anti-spam / report rules ----
+// Roughly the bounding box of Bangladesh. Reports outside it are rejected.
+export const BANGLADESH_BOUNDS = { minLat: 20.5, maxLat: 26.7, minLng: 87.9, maxLng: 92.8 };
+
+export const REPORT_RULES = {
+  // max reports per hour from one IP (guests) or one account (logged-in users)
+  maxPerHour: Number(process.env.REPORT_LIMIT_PER_HOUR) || 5,
+  // admin "false report" strikes before the phone number / account is blocked
+  maxFalseReports: 3,
+};
+
+// Same type + close by + recent = one emergency reported by many people.
+export const DUPLICATE_RULES = {
+  radiusMeters: 200,
+  windowMinutes: 30,
+  pointsPerExtraReport: 2,
+  maxPoints: 10,
+};

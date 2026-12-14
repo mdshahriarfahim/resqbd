@@ -59,6 +59,12 @@ export const login = asyncHandler(async (req, res) => {
   );
   if (!user || !(await user.checkPassword(password))) throw new ApiError(401, "Invalid phone or password");
   if (!user.isActive) throw new ApiError(403, "This account has been deactivated");
+    if (user.role === "VOLUNTEER") {
+    const profile = await VolunteerProfile.findOne({ user: user._id });
+    if (!profile?.isVerified) {
+      throw new ApiError(403, "Your team is awaiting admin approval. You can sign in once an admin verifies it.");
+    }
+  }
 
   sendOk(res, { user, token: signToken(user) }, "Signed in");
 });
