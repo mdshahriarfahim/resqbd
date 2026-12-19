@@ -64,6 +64,11 @@ function SosWizard() {
     );
   };
   useEffect(() => { gps(); }, []);
+    // coming from a safety guide page: start with that emergency type already selected
+  useEffect(() => {
+    const chosen = sessionStorage.getItem("resq_preselect_type");
+    if (chosen) { setType(chosen); sessionStorage.removeItem("resq_preselect_type"); }
+  }, []);
 
   // Fill in district and address automatically from the pin (best effort, never blocks the report).
   useEffect(() => {

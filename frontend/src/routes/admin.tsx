@@ -13,6 +13,7 @@ import { useI18n } from "@/lib/i18n";
 import { Activity, AlertTriangle, CheckCircle2, RadioTower, ShieldCheck, Siren, UsersRound } from "lucide-react";
 import { DashboardShell } from "@/components/DashboardShell";
 import { SiteContentManager } from "@/components/SiteContentManager";
+import { SafetyGuideEditor } from "@/components/SafetyGuideEditor";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
@@ -49,6 +50,7 @@ function MissionControl() {
           <TabsTrigger value="users">{t("users")}</TabsTrigger>
           <TabsTrigger value="scoring">{t("scoring")}</TabsTrigger>
           <TabsTrigger value="content">Site Content</TabsTrigger>
+          <TabsTrigger value="safety">Safety Guides</TabsTrigger>
         </TabsList>
         <TabsContent value="incidents">
           <IncidentsBoard />
@@ -64,6 +66,9 @@ function MissionControl() {
         </TabsContent>
         <TabsContent value="content">
           <SiteContentManager />
+        </TabsContent>
+        <TabsContent value="safety">
+          <SafetyGuideEditor />
         </TabsContent>
       </Tabs>
     </div>

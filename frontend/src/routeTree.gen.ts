@@ -15,6 +15,7 @@ import { Route as CitizenRouteImport } from './routes/citizen'
 import { Route as MapRouteImport } from './routes/map'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as VolunteerRouteImport } from './routes/volunteer'
+import { Route as SafetyTypeRouteImport } from './routes/safety.$type'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -46,6 +47,11 @@ const VolunteerRoute = VolunteerRouteImport.update({
   path: '/volunteer',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SafetyTypeRoute = SafetyTypeRouteImport.update({
+  id: '/safety/$type',
+  path: '/safety/$type',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -54,6 +60,7 @@ export interface FileRoutesByFullPath {
   '/map': typeof MapRoute
   '/notifications': typeof NotificationsRoute
   '/volunteer': typeof VolunteerRoute
+  '/safety/$type': typeof SafetyTypeRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -62,6 +69,7 @@ export interface FileRoutesByTo {
   '/map': typeof MapRoute
   '/notifications': typeof NotificationsRoute
   '/volunteer': typeof VolunteerRoute
+  '/safety/$type': typeof SafetyTypeRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -71,13 +79,27 @@ export interface FileRoutesById {
   '/map': typeof MapRoute
   '/notifications': typeof NotificationsRoute
   '/volunteer': typeof VolunteerRoute
+  '/safety/$type': typeof SafetyTypeRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/admin' | '/citizen' | '/map' | '/notifications' | '/volunteer'
+    | '/'
+    | '/admin'
+    | '/citizen'
+    | '/map'
+    | '/notifications'
+    | '/volunteer'
+    | '/safety/$type'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/admin' | '/citizen' | '/map' | '/notifications' | '/volunteer'
+  to:
+    | '/'
+    | '/admin'
+    | '/citizen'
+    | '/map'
+    | '/notifications'
+    | '/volunteer'
+    | '/safety/$type'
   id:
     | '__root__'
     | '/'
@@ -86,6 +108,7 @@ export interface FileRouteTypes {
     | '/map'
     | '/notifications'
     | '/volunteer'
+    | '/safety/$type'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -95,6 +118,7 @@ export interface RootRouteChildren {
   MapRoute: typeof MapRoute
   NotificationsRoute: typeof NotificationsRoute
   VolunteerRoute: typeof VolunteerRoute
+  SafetyTypeRoute: typeof SafetyTypeRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -141,6 +165,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof VolunteerRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/safety/$type': {
+      id: '/safety/$type'
+      path: '/safety/$type'
+      fullPath: '/safety/$type'
+      preLoaderRoute: typeof SafetyTypeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -151,6 +182,7 @@ const rootRouteChildren: RootRouteChildren = {
   MapRoute: MapRoute,
   NotificationsRoute: NotificationsRoute,
   VolunteerRoute: VolunteerRoute,
+  SafetyTypeRoute: SafetyTypeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
