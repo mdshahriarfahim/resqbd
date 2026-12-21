@@ -5,6 +5,8 @@ const stationSchema = new mongoose.Schema(
   {
     // guide key ("fire", "flood", ...) or "all"
     category: { type: String, required: true, lowercase: true, trim: true, index: true },
+    // "station" = a place with responders (fire station...), "water" = hydrant / pond / reservoir
+    kind: { type: String, enum: ["station", "water"], default: "station" },
     name: { type: String, required: true, trim: true },
     nameBn: { type: String, trim: true },
     phone: { type: String, trim: true },

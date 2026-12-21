@@ -1,6 +1,7 @@
 // Built-in starting content for every safety guide. Admins can edit/replace all of it.
 // Emergency numbers: 999 = national emergency service (police, fire, ambulance),
 // 102 = Fire Service & Civil Defence hotline, 02223355555 = Dhaka central control room.
+import { FIRE_EXTRAS, BASE_EXTRAS } from "./safetyExtras.js";
 
 const t = (en, bn) => ({ en, bn });
 
@@ -15,8 +16,10 @@ const LABELS = {
   OTHER: t("Other emergency", "অন্যান্য জরুরি অবস্থা"),
 };
 
-const SHOW_ALL = { video: true, dos: true, steps: true, equipment: true, checklists: true, numbers: true, stations: true, faqs: true };
-
+const SHOW_ALL = {
+  video: true, dos: true, steps: true, equipment: true, checklists: true, numbers: true, stations: true, faqs: true,
+  gallery: true, advisories: true, stats: true, risk: true, plan: true, quiz: true, share: true,
+};
 const NUMBER_999 = {
   name: t("National Emergency Service (Police, Fire, Ambulance)", "জাতীয় জরুরি সেবা (পুলিশ, ফায়ার, অ্যাম্বুলেন্স)"),
   number: "999",
@@ -185,10 +188,9 @@ const FIRE = {
 };
 
 export const GUIDE_KEYS = Object.keys(LABELS).map((k) => k.toLowerCase());
-
 export function getDefaultGuide(key) {
   const k = String(key).toLowerCase();
-  if (k === "fire") return FIRE;
+  if (k === "fire") return { ...FIRE, ...FIRE_EXTRAS };
   const label = LABELS[k.toUpperCase()];
-  return label ? base(label) : null;
+  return label ? { ...base(label), ...BASE_EXTRAS } : null;
 }

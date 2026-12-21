@@ -1,5 +1,8 @@
 import SafetyGuide from "../models/SafetyGuide.js";
 import Station from "../models/Station.js";
+import Incident from "../models/Incident.js";
+import Assignment from "../models/Assignment.js";
+import { OPEN_STATUSES } from "../services/incidentService.js";
 import { BANGLADESH_BOUNDS } from "../config/scoring.js";
 import { GUIDE_KEYS, getDefaultGuide } from "../data/safetyDefaults.js";
 import { ApiError } from "../utils/ApiError.js";
@@ -16,6 +19,7 @@ const keyOf = (req) => {
 const str = (v, max = 300) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const bi = (v, max = 300) => ({ en: str(v?.en, max), bn: str(v?.bn, max) });
 const filled = (x) => !!(x.en || x.bn);
+const LEVELS = ["info", "warning", "critical"];
 const list = (v, fn, cap) => (Array.isArray(v) ? v.slice(0, cap).map(fn) : []);
 
 export function sanitizeGuide(c = {}) {
@@ -60,15 +64,44 @@ export function sanitizeGuide(c = {}) {
       20
     ).filter((n) => n.number && filled(n.name)),
     faqs: list(c.faqs, (f) => ({ q: bi(f?.q, 300), a: bi(f?.a, 1200) }), 30).filter((f) => filled(f.q) && filled(f.a)),
+    gallery: list(c.gallery, (g) => ({ url: str(g?.url, 1000), caption: bi(g?.caption, 200) }), 30).filter((g) => g.url),
+    advisories: list(
+      c.advisories,
+      (a) => ({
+        title: bi(a?.title, 150),
+        body: bi(a?.body, 1200),
+        date: str(a?.date, 40),
+        level: LEVELS.includes(a?.level) ? a.level : "info",
+        pinned: a?.pinned === true,
+      }),
+      30
+    ).filter((a) => filled(a.title)),
+    posterPdfUrl: str(c.posterPdfUrl, 1000),
+    riskCheck: list(c.riskCheck, (r) => ({ q: bi(r?.q, 300), tip: bi(r?.tip, 400) }), 20).filter((r) => filled(r.q)),
+    quiz: list(
+      c.quiz,
+      (item) => {
+        const options = list(item?.options, (o) => bi(o, 200), 6).filter(filled);
+        const answer = Number.isInteger(item?.answer) && item.answer >= 0 && item.answer < options.length ? item.answer : 0;
+        return { q: bi(item?.q, 300), options, answer, explanation: bi(item?.explanation, 500) };
+      },
+      20
+    ).filter((item) => filled(item.q) && item.options.length >= 2),
     show: {
       video: flag("video"), dos: flag("dos"), steps: flag("steps"), equipment: flag("equipment"),
       checklists: flag("checklists"), numbers: flag("numbers"), stations: flag("stations"), faqs: flag("faqs"),
+      gallery: flag("gallery"), advisories: flag("advisories"), stats: flag("stats"), risk: flag("risk"),
+      plan: flag("plan"), quiz: flag("quiz"), share: flag("share"),
     },
   };
 }
 
 // saved content on top of the built-in default (so new fields never break old data)
-const merged = (key, doc) => ({ ...getDefaultGuide(key), ...(doc?.content || {}) });
+const merged = (key, doc) => {
+  const base = getDefaultGuide(key);
+  const saved = doc?.content || {};
+  return { ...base, ...saved, show: { ...base.show, ...(saved.show || {}) } };
+};
 
 // ---------- public ----------
 export const getGuide = asyncHandler(async (req, res) => {
@@ -82,6 +115,75 @@ export const publicStations = asyncHandler(async (req, res) => {
   const key = keyOf(req);
   const items = await Station.find({ category: { $in: [key, "all"] }, active: true }).sort({ name: 1 }).limit(300);
   sendOk(res, { items });
+});
+
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// Public, anonymous numbers from ResQBD's own reports for this emergency type.
+export const publicStats = asyncHandler(async (req, res) => {
+  const key = keyOf(req);
+  const type = key.toUpperCase();
+  const district = str(req.query.district, 60);
+  const districtRegex = district ? new RegExp(`^${escapeRegex(district)}$`, "i") : null;
+
+  const match = { type, falseReport: { $ne: true } };
+  if (districtRegex) match["location.district"] = districtRegex;
+
+  const now = new Date();
+  const since30 = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+  const startMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1));
+
+  const [total, last30, open, resolved, monthlyRaw, districtsRaw, responseRaw] = await Promise.all([
+    Incident.countDocuments(match),
+    Incident.countDocuments({ ...match, createdAt: { $gte: since30 } }),
+    Incident.countDocuments({ ...match, status: { $in: OPEN_STATUSES } }),
+    Incident.countDocuments({ ...match, status: "RESOLVED" }),
+    Incident.aggregate([
+      { $match: { ...match, createdAt: { $gte: startMonth } } },
+      { $group: { _id: { $dateToString: { format: "%Y-%m", date: "$createdAt" } }, count: { $sum: 1 } } },
+    ]),
+    Incident.aggregate([
+      { $match: { type, falseReport: { $ne: true } } },
+      { $group: { _id: "$location.district", count: { $sum: 1 } } },
+      { $sort: { count: -1 } },
+      { $limit: 8 },
+    ]),
+    Assignment.aggregate([
+      { $match: { acceptedAt: { $exists: true } } },
+      { $lookup: { from: "incidents", localField: "incident", foreignField: "_id", as: "inc" } },
+      { $unwind: "$inc" },
+      {
+        $match: {
+          "inc.type": type,
+          "inc.falseReport": { $ne: true },
+          ...(districtRegex ? { "inc.location.district": districtRegex } : {}),
+        },
+      },
+      { $group: { _id: null, avgMs: { $avg: { $subtract: ["$acceptedAt", "$inc.createdAt"] } }, samples: { $sum: 1 } } },
+    ]),
+  ]);
+
+  // last 6 months, zero-filled
+  const counts = new Map(monthlyRaw.map((m) => [m._id, m.count]));
+  const monthly = [];
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+    const month = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+    monthly.push({ month, count: counts.get(month) || 0 });
+  }
+
+  const avgMs = responseRaw[0]?.avgMs;
+  sendOk(res, {
+    district: district || null,
+    total,
+    last30,
+    open,
+    resolved,
+    avgResponseMinutes: Number.isFinite(avgMs) ? Math.round((avgMs / 60000) * 10) / 10 : null,
+    responseSamples: responseRaw[0]?.samples || 0,
+    monthly,
+    topDistricts: districtsRaw.filter((d) => d._id).map((d) => ({ district: d._id, count: d.count })),
+  });
 });
 
 // ---------- admin ----------
@@ -121,6 +223,7 @@ const cleanStation = (b = {}) => {
   }
   return {
     category,
+    kind: b.kind === "water" ? "water" : "station",
     name: str(b.name, 120),
     nameBn: str(b.nameBn, 120),
     phone: str(b.phone, 30).replace(/[^\d+\-\s()]/g, ""),

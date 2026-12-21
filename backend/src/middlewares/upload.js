@@ -21,8 +21,10 @@ const storageFor = (folder) => {
 export const siteUpload = multer({
   storage: storageFor("site"),
   limits: { fileSize: 30 * 1024 * 1024 },
-  fileFilter: (req, file, cb) =>
-    /^(image|video)\//.test(file.mimetype) ? cb(null, true) : cb(new ApiError(400, "Only image or video files are allowed")),
+    fileFilter: (req, file, cb) =>
+    /^(image|video)\//.test(file.mimetype) || file.mimetype === "application/pdf"
+      ? cb(null, true)
+      : cb(new ApiError(400, "Only image, video or PDF files are allowed")),
 });
 
 // Emergency report: one live photo (field "photo") and one short video (field "video")
