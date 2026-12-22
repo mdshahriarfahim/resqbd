@@ -1,31 +1,10 @@
-import {
-  Activity,
-  AlertCircle,
-  Building2,
-  CarFront,
-  CloudRainWind,
-  Flame,
-  HeartPulse,
-  ShieldAlert,
-  UserSearch,
-  Waves,
-  type LucideIcon,
-} from "lucide-react";
+import { Activity } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const icons: Record<string, LucideIcon> = {
-  FIRE: Flame,
-  FLOOD: Waves,
-  ROAD_ACCIDENT: CarFront,
-  MEDICAL: HeartPulse,
-  CYCLONE: CloudRainWind,
-  BUILDING_COLLAPSE: Building2,
-  CRIME: ShieldAlert,
-  MISSING_PERSON: UserSearch,
-  OTHER: AlertCircle,
-};
+// Files live in public/icons/categories/. Replace a file there to change an icon everywhere.
+const TYPES = ["FIRE", "FLOOD", "ROAD_ACCIDENT", "MEDICAL", "CYCLONE", "BUILDING_COLLAPSE", "MISSING_PERSON", "OTHER"];
 
 export function EmergencyIcon({ type, className }: { type: string; className?: string }) {
-  const Icon = icons[type] ?? Activity;
-  return <Icon className={cn("h-5 w-5", className)} aria-hidden="true" />;
+  if (!TYPES.includes(type)) return <Activity className={cn("h-5 w-5", className)} aria-hidden="true" />;
+  return <img src={`/icons/categories/${type.toLowerCase()}.svg`} alt="" aria-hidden="true" className={cn("h-10 w-10 shrink-0", className)} />;
 }
