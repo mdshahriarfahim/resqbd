@@ -89,9 +89,3 @@ export type Assignment = {
 
 export const INCIDENT_TYPES = ["FIRE", "FLOOD", "ROAD_ACCIDENT", "MEDICAL", "CYCLONE", "BUILDING_COLLAPSE", "MISSING_PERSON", "OTHER"];
 export const SEVERITIES = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
-
-export const DEMO_ACCOUNTS: { role: Role; identifier: string; password: string }[] = [
-  { role: "ADMIN", identifier: "01700000000", password: "Admin@12345" },
-  { role: "CITIZEN", identifier: "01810000001", password: "Citizen@123" },
-  { role: "VOLUNTEER", identifier: "01710000001", password: "Volunteer@123" },
-];

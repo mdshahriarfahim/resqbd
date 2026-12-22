@@ -7,11 +7,9 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useAuth, homeFor } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
-import { api, DEMO_ACCOUNTS } from "@/lib/api";
+import { api } from "@/lib/api";
 import { unlockAudio } from "@/lib/alerts";
 import { cn } from "@/lib/utils";
-
-const ADMIN = DEMO_ACCOUNTS.find((account) => account.role === "ADMIN");
 
 const TEAM_SIZES = ["5-10", "10-20", "20-50", "50+"];
 const SERVICES = ["First aid", "Fire & rescue", "Boat / flood rescue", "Ambulance support", "Search & missing person"];
@@ -92,9 +90,6 @@ function LoginForm({ onDone, onSwitch }: { onDone: () => void; onSwitch: () => v
         </div>
       </div>
       <Button className="w-full" disabled={busy}>{busy ? "Signing in…" : t("signIn")}</Button>
-      <Button type="button" variant="outline" className="w-full" disabled={busy || !ADMIN} onClick={() => { if (!ADMIN) return; setIdentifier(ADMIN.identifier); setPassword(ADMIN.password); void submit(ADMIN.identifier, ADMIN.password); }}>
-        <ShieldCheck />{t("adminDefault")}
-      </Button>
       <Button type="button" variant="ghost" className="h-auto w-full whitespace-normal py-2 text-xs text-primary" onClick={() => { onDone(); navigate({ to: "/citizen" }); }}>
         <Siren />{t("citizenNoLogin")}
       </Button>

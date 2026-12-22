@@ -10,7 +10,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { AuthDialog } from "@/components/AuthDialog";
 import { useAuth, homeFor } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
-import { api, DEMO_ACCOUNTS, getApiBase, setApiBase } from "@/lib/api";
+import { api, getApiBase, setApiBase } from "@/lib/api";
 import { unlockAudio } from "@/lib/alerts";
 import { cn } from "@/lib/utils";
 
@@ -26,21 +26,6 @@ export function AppHeader() {
   const { t, lang, setLang } = useI18n();
   const nav = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const [busy, setBusy] = useState<string | null>(null);
-  const switchTo = async (index: number) => {
-    const account = DEMO_ACCOUNTS[index];
-    if (!account) return;
-    unlockAudio();
-    setBusy(account.role);
-    try {
-      const nextUser = await login(account.identifier, account.password);
-      nav({ to: homeFor(nextUser.role) });
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Unable to switch role");
-    } finally {
-      setBusy(null);
-    }
-  };
   const signOut = () => {
     logout();
     nav({ to: "/", replace: true });
@@ -64,10 +49,8 @@ export function AppHeader() {
           {user && <span className={cn("hidden items-center gap-1 text-[10px] sm:flex", connected ? "text-sidebar-primary" : "text-sidebar-foreground/45")}><Radio className={cn("h-3 w-3", connected && "animate-pulse")} />{connected ? t("live") : t("disconnected")}</span>}
           {user ? (
             <Popover>
-              <PopoverTrigger asChild><Button size="sm" variant="ghost" className="hidden text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground sm:flex">{busy ? "…" : t(user.role)}<ChevronDown /></Button></PopoverTrigger>
+              <PopoverTrigger asChild><Button size="sm" variant="ghost" className="hidden text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground sm:flex">{t(user.role)}<ChevronDown /></Button></PopoverTrigger>
               <PopoverContent align="end" className="z-[1100] w-48 p-1">
-                <p className="px-2 py-1.5 text-[10px] uppercase text-muted-foreground">{t("switchRole")}</p>
-                {DEMO_ACCOUNTS.map((account, index) => <Button key={account.role} type="button" variant="ghost" size="sm" className="w-full justify-start" onClick={() => switchTo(index)}>{t(account.role)}{user.role === account.role && <span className="ml-auto text-primary">●</span>}</Button>)}
                 <Button type="button" variant="ghost" size="sm" className="w-full justify-start text-destructive" onClick={signOut}>{t("logout")}</Button>
               </PopoverContent>
             </Popover>
@@ -84,7 +67,7 @@ export function AppHeader() {
               <nav className="mt-8 space-y-2">{navItems.map((item) => <Link key={item.to} to={item.to} className="block rounded-md px-3 py-3 text-sm hover:bg-sidebar-accent">{item.label}</Link>)}{user && <Link to={homeFor(user.role)} className="block rounded-md px-3 py-3 text-sm hover:bg-sidebar-accent">Dashboard</Link>}</nav>
               <div className="mt-6 grid gap-2">
                 {user
-                  ? <>{DEMO_ACCOUNTS.map((account, index) => <Button key={account.role} variant={user.role === account.role ? "default" : "outline"} onClick={() => switchTo(index)}>{t(account.role)}</Button>)}<Button variant="ghost" className="text-destructive" onClick={signOut}>{t("logout")}</Button></>
+                  ? <><Button variant="ghost" className="text-destructive" onClick={signOut}>{t("logout")}</Button></>
                   : <AuthDialog><Button><LogIn />{t("signIn")}</Button></AuthDialog>}
               </div>
             </SheetContent>
