@@ -3,10 +3,9 @@ import Assignment, { ACTIVE_ASSIGNMENT } from "../models/Assignment.js";
 import VolunteerProfile from "../models/VolunteerProfile.js";
 import { SCORING, SKILL_KEYWORDS } from "../config/scoring.js";
 import { haversineKm, round1 } from "../utils/geo.js";
+import { sameArea, closestTier } from "../utils/area.js";
 import { notifyUser, notifyAdmins } from "./notify.js";
 import { broadcastIncident, emitAssignment, setStatus } from "./incidentService.js";
-
-const sameText = (a, b) => a && b && String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 
 // Volunteers who already had this incident (and should not get it again).
 const EXCLUDE_STATUSES = ["OFFERED", ...ACTIVE_ASSIGNMENT, "COMPLETED", "DECLINED", "REASSIGNED"];
@@ -20,7 +19,7 @@ export function scoreVolunteer(profile, incident) {
   if (loc && Number.isFinite(loc.lat) && Number.isFinite(loc.lng)) {
     distanceKm = haversineKm(incident.location.lat, incident.location.lng, loc.lat, loc.lng);
     if (distanceKm > max) return null; // too far away
-  } else if (!sameText(profile.district, incident.location.district)) {
+  } else if (!sameArea(profile.district, incident.location.district)) {
     return null; // no GPS and not even in the same district
   }
 
@@ -31,7 +30,7 @@ export function scoreVolunteer(profile, incident) {
   const hasSkill = keywords.some((k) => skills.some((s) => s.includes(k)));
   const skill = keywords.length === 0 ? w.skill * 0.5 : hasSkill ? w.skill : 0;
 
-  const area = sameText(profile.district, incident.location.district) ? w.area : 0;
+  const area = sameArea(profile.district, incident.location.district) ? w.area : 0;
   const maxActive = profile.maxActiveAssignments || 1;
   const workload = w.workload * Math.max(0, 1 - (profile.activeAssignmentCount || 0) / maxActive);
 
@@ -71,10 +70,12 @@ export async function dispatchIncident(incidentId) {
     user: { $nin: excluded },
   }).populate({ path: "user", select: "name phone isActive" });
 
-  const ranked = profiles
+  const candidates = profiles
     .filter((p) => p.user?.isActive && (p.activeAssignmentCount || 0) < (p.maxActiveAssignments || 1))
     .map((p) => ({ profile: p, score: scoreVolunteer(p, incident) }))
-    .filter((x) => x.score)
+    .filter((x) => x.score);
+
+  const ranked = closestTier(candidates, incident.location)
     .sort((a, b) => b.score.matchScore - a.score.matchScore)
     .slice(0, SCORING.matching.offersPerIncident);
 

@@ -43,6 +43,8 @@ function SosWizard() {
   const [contact, setContact] = useState(user?.phone ?? "");
   const [address, setAddress] = useState("");
   const [district, setDistrict] = useState("");
+  const [upazila, setUpazila] = useState("");
+  const upazilaTouched = useRef(false);
   const [pin, setPin] = useState({ lat: 24.8465, lng: 89.3773 });
   const [located, setLocated] = useState(false);
   const [locating, setLocating] = useState(false);
@@ -100,6 +102,8 @@ function SosWizard() {
         const data = await response.json();
         const found = data.address?.state_district || data.address?.county || data.address?.city || data.address?.state;
         if (found) setDistrict(String(found).replace(/\s+(District|Division|Zila|Zilla)$/i, ""));
+        const sub = data.address?.county || data.address?.municipality;
+        if (!upazilaTouched.current) setUpazila(sub ? String(sub).replace(/\s+(Upazila|Upazilla|Thana)$/i, "") : "");
         if (data.display_name && !addressTouched.current) setAddress(String(data.display_name).split(",").slice(0, 3).join(",").trim());
       } catch { /* ignore */ }
     }, 700);
@@ -114,6 +118,7 @@ function SosWizard() {
       if (contact) form.append("reporterPhone", contact);
       form.append("latitude", String(pin.lat)); form.append("longitude", String(pin.lng));
       if (address) form.append("address", address); if (district) form.append("district", district);
+      if (upazila) form.append("upazila", upazila);
       if (photo) form.append("photo", photo);
       if (video) form.append("video", video);
       return api<{ incident: Incident; merged?: boolean; alreadyReported?: boolean }>("/incidents", { method: "POST", form });
@@ -157,7 +162,7 @@ function SosWizard() {
             <Button type="button" size="sm" variant="outline" onClick={gps} disabled={locating}><Crosshair />{locating ? "Locating…" : "Use my location"}</Button>
           </div>
           <p className="mt-2 flex items-start gap-1 text-xs text-muted-foreground">
-            {located ? <><Check className="mt-0.5 h-3 w-3 shrink-0 text-primary" /><span>Location detected{district ? ` · ${district}` : ""}{address ? ` · ${address}` : ""}</span></> : <><MapPin className="mt-0.5 h-3 w-3 shrink-0" /><span>Waiting for your location. Allow location access, or set it on the map.</span></>}
+            {located ? <><Check className="mt-0.5 h-3 w-3 shrink-0 text-primary" /><span>Location detected{upazila ? ` · ${upazila}` : ""}{district ? ` · ${district}` : ""}{address ? ` · ${address}` : ""}</span></> : <><MapPin className="mt-0.5 h-3 w-3 shrink-0" /><span>Waiting for your location. Allow location access, or set it on the map.</span></>}
           </p>
           <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={() => setShowMap((value) => !value)}>{showMap ? "Hide map" : "Change location on map"}</Button>
           {showMap && (
@@ -165,6 +170,7 @@ function SosWizard() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <Input placeholder={t("address")} value={address} onChange={(event) => { addressTouched.current = true; setAddress(event.target.value); }} />
                 <Input placeholder={t("district")} value={district} onChange={(event) => setDistrict(event.target.value)} />
+                <Input placeholder={t("upazila")} value={upazila} onChange={(event) => { upazilaTouched.current = true; setUpazila(event.target.value); }} />
               </div>
               <ClientMap pin={pin} onPick={(lat, lng) => { pickedByHand.current = true; setPin({ lat: +lat.toFixed(6), lng: +lng.toFixed(6) }); setLocated(true); }} zoom={14} className="mt-3 h-64" />
               <p className="mt-2 flex items-center gap-1 text-[10px] text-muted-foreground"><MapPin className="h-3 w-3" />{pin.lat.toFixed(5)}, {pin.lng.toFixed(5)}</p>
