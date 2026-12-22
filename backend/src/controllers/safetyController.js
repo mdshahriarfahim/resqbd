@@ -87,7 +87,9 @@ export function sanitizeGuide(c = {}) {
       },
       20
     ).filter((item) => filled(item.q) && item.options.length >= 2),
+        signals: list(c.signals, (s) => ({ name: bi(s?.name, 100), meaning: bi(s?.meaning, 300), emoji: str(s?.emoji, 8), mediaUrl: str(s?.mediaUrl, 1000) }), 20).filter((s) => filled(s.name)),   // নতুন
     show: {
+    signals: flag("signals"),   // নতুন
       video: flag("video"), dos: flag("dos"), steps: flag("steps"), equipment: flag("equipment"),
       checklists: flag("checklists"), numbers: flag("numbers"), stations: flag("stations"), faqs: flag("faqs"),
       gallery: flag("gallery"), advisories: flag("advisories"), stats: flag("stats"), risk: flag("risk"),

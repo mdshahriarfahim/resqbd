@@ -43,18 +43,20 @@ function SosWizard() {
   const [contact, setContact] = useState(user?.phone ?? "");
   const [address, setAddress] = useState("");
   const [district, setDistrict] = useState("");
-  const [pin, setPin] = useState({ lat: 23.7461, lng: 90.3742 });
+  const [pin, setPin] = useState({ lat: 24.8465, lng: 89.3773 });
   const [located, setLocated] = useState(false);
   const [locating, setLocating] = useState(false);
-  const [showMap, setShowMap] = useState(false);
+  const [showMap, setShowMap] = useState(true);
   const [more, setMore] = useState(false);
   const [photo, setPhoto] = useState<File | null>(null);
   const [video, setVideo] = useState<File | null>(null);
   const [merged, setMerged] = useState(false);
   const [last, setLast] = useState<Incident | null>(null);
   const addressTouched = useRef(false);
+  const pickedByHand = useRef(false);
 
   const gps = () => {
+    pickedByHand.current = false;
     if (!navigator.geolocation) { toast.error("GPS not available. Tap the map to set the location."); setShowMap(true); return; }
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
@@ -64,6 +66,23 @@ function SosWizard() {
     );
   };
   useEffect(() => { gps(); }, []);
+  // Live location: the pin follows the phone until the user picks a spot on the map.
+  useEffect(() => {
+    if (!navigator.geolocation) return;
+    const id = navigator.geolocation.watchPosition(
+      (position) => {
+        if (pickedByHand.current) return;
+        const lat = +position.coords.latitude.toFixed(6);
+        const lng = +position.coords.longitude.toFixed(6);
+        // ignore GPS jitter smaller than about 20 metres
+        setPin((old) => (Math.abs(old.lat - lat) < 0.0002 && Math.abs(old.lng - lng) < 0.0002 ? old : { lat, lng }));
+        setLocated(true);
+      },
+      () => {},
+      { enableHighAccuracy: true, maximumAge: 10000 },
+    );
+    return () => navigator.geolocation.clearWatch(id);
+  }, []);
     // coming from a safety guide page: start with that emergency type already selected
   useEffect(() => {
     const chosen = sessionStorage.getItem("resq_preselect_type");
@@ -147,7 +166,7 @@ function SosWizard() {
                 <Input placeholder={t("address")} value={address} onChange={(event) => { addressTouched.current = true; setAddress(event.target.value); }} />
                 <Input placeholder={t("district")} value={district} onChange={(event) => setDistrict(event.target.value)} />
               </div>
-              <ClientMap pin={pin} onPick={(lat, lng) => { setPin({ lat: +lat.toFixed(6), lng: +lng.toFixed(6) }); setLocated(true); }} zoom={14} className="mt-3 h-64" />
+              <ClientMap pin={pin} onPick={(lat, lng) => { pickedByHand.current = true; setPin({ lat: +lat.toFixed(6), lng: +lng.toFixed(6) }); setLocated(true); }} zoom={14} className="mt-3 h-64" />
               <p className="mt-2 flex items-center gap-1 text-[10px] text-muted-foreground"><MapPin className="h-3 w-3" />{pin.lat.toFixed(5)}, {pin.lng.toFixed(5)}</p>
             </div>
           )}
@@ -195,7 +214,7 @@ function TrackingCard({ incident, merged, onAgain }: { incident: Incident; merge
       <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-primary-soft text-primary"><Check /></span>
       <h2 className="mt-3 font-display text-lg font-semibold">{merged ? "Your report was added" : "Help is being arranged"}</h2>
       <p className="mt-1 text-xs text-muted-foreground">
-        {merged ? `A similar emergency was already reported nearby. ${reports} people have reported it, which raises its priority.` : "Responders are being notified. Keep your phone nearby."}
+        {merged ? `A similar emergency was already reported nearby. ${reports} people have reported it, which raises its priority.` : "An admin will check your report before volunteers are notified. Keep your phone nearby."}
       </p>
       <p className="mt-5 text-[10px] uppercase text-muted-foreground">Your tracking ID</p>
       <p className="mt-1 select-all font-mono text-3xl font-bold tracking-wider text-primary">{incident.trackingId}</p>

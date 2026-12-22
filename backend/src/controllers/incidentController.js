@@ -304,7 +304,8 @@ export const rematchIncident = asyncHandler(async (req, res) => {
   if (!isOpen(incident)) throw new ApiError(400, "Only open incidents can be re-matched");
 
   const released = await releaseAssignments(incident._id, { offeredTo: "CANCELLED", activeTo: "REASSIGNED" });
-  setStatus(incident, "PRIORITIZED", "Re-matching requested by admin");
+  setStatus(incident, "PRIORITIZED", incident.dispatchApproved ? "Re-matching requested by admin" : "Approved by admin");
+  incident.dispatchApproved = true;
   incident.dispatchAttempts = 0;
   await incident.save();
 

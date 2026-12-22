@@ -65,6 +65,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     s.on("incident:updated", refresh);
     s.on("assignment:updated", refresh);
+    // a responder moved or changed availability: refresh only the map markers
+    s.on("volunteer:updated", () => {
+      qc.invalidateQueries({ queryKey: ["map-page-responders"] });
+      qc.invalidateQueries({ queryKey: ["map-vol"] });
+    });
     s.on("notification:new", (n: any) => {
       const item = n?.notification ?? n;
       toast(item?.title ?? "Notification", { description: item?.message });

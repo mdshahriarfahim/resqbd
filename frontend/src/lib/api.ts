@@ -72,6 +72,7 @@ export type Incident = {
   videoUrl?: string;
   reportCount?: number;
   falseReport?: boolean;
+  dispatchApproved?: boolean;
   createdAt: string;
 };
 export type Assignment = {

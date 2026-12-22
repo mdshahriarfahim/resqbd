@@ -14,6 +14,17 @@ export type MapPoint = {
   kind?: "incident" | "volunteer";
 };
 
+// Free CARTO key goes in frontend/.env.local. Without a key the map uses OpenStreetMap.
+const CARTO_KEY = import.meta.env["VITE_CARTO_KEY"] as string | undefined;
+const TILE_URL = CARTO_KEY
+  ? `https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=${CARTO_KEY}`
+  : "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const TILE_CREDIT = CARTO_KEY ? "&copy; OpenStreetMap &copy; CARTO" : "&copy; OpenStreetMap contributors";
+
+// The map is limited to Bogura district (an approximate rectangle around it).
+const BOGURA_CENTER: [number, number] = [24.8465, 89.3773];
+const BOGURA_BOUNDS: [[number, number], [number, number]] = [[24.52, 88.95], [25.15, 89.8]];
+
 const pinIcon = L.divIcon({
   className: "",
   html: '<div style="width:22px;height:22px;border-radius:50% 50% 50% 0;background:#e11d2e;transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.5)"></div>',
@@ -37,7 +48,7 @@ export default function MapView({
   points = [],
   pin,
   onPick,
-  center = [23.78, 90.39],
+  center = BOGURA_CENTER,
   zoom = 12,
   className = "h-80",
 }: {
@@ -50,10 +61,10 @@ export default function MapView({
 }) {
   return (
     <div className={`overflow-hidden rounded-lg border border-border ${className}`}>
-      <MapContainer center={pin ? [pin.lat, pin.lng] : center} zoom={zoom} className="h-full w-full">
+      <MapContainer center={pin ? [pin.lat, pin.lng] : center} zoom={Math.max(zoom, 10)} minZoom={10} maxBounds={BOGURA_BOUNDS} maxBoundsViscosity={1} className="h-full w-full">
         <TileLayer
-          attribution="&copy; OpenStreetMap &copy; CARTO"
-          url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+          attribution={TILE_CREDIT}
+          url={TILE_URL}
         />
         {onPick && <Picker onPick={onPick} />}
         {pin && (

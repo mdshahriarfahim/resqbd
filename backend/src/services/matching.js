@@ -51,7 +51,7 @@ export function scoreVolunteer(profile, incident) {
 // Finds the best verified & available volunteers and sends them an offer.
 export async function dispatchIncident(incidentId) {
   const incident = await Incident.findById(incidentId);
-  if (!incident || !["PRIORITIZED", "MATCHING"].includes(incident.status)) return { offered: 0 };
+  if (!incident || !incident.dispatchApproved || !["PRIORITIZED", "MATCHING"].includes(incident.status)) return { offered: 0 };
 
   const now = new Date();
   const live = await Assignment.countDocuments({

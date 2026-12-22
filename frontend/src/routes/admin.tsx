@@ -217,8 +217,8 @@ function IncidentsBoard() {
                   <ScoreBreakdown score={i.priority?.score} breakdown={i.priority?.breakdown} />
                   <div className="flex flex-wrap gap-2">
                     {OPEN.includes(i.status) && (
-                      <Button size="sm" variant="outline" onClick={() => act.mutate({ id: i._id, kind: "rematch" })}>
-                        {t("rematch")}
+                      <Button size="sm" variant={i.dispatchApproved ? "outline" : "default"} onClick={() => act.mutate({ id: i._id, kind: "rematch" })}>
+                        {i.dispatchApproved ? t("rematch") : "Approve & send to volunteers"}
                       </Button>
                     )}
                     {i.status === "RESOLVED" && (

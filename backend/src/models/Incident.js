@@ -55,6 +55,8 @@ const incidentSchema = new mongoose.Schema(
     markedFalseAt: Date,
     markedFalseBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     statusHistory: [historySchema],
+    // volunteers get the report only after an admin approves it
+    dispatchApproved: { type: Boolean, default: false },
     dispatchAttempts: { type: Number, default: 0 },
     lastDispatchAt: Date,
     resolvedAt: Date,
