@@ -21,6 +21,8 @@ export type PublicPost = {
   type: PublicPostType;
   active: boolean;
   createdAt?: string;
+  mediaUrl?: string;
+  mediaKind?: "image" | "video";
 };
 
 export type SiteContent = {
@@ -73,6 +75,7 @@ function parsePost(value: unknown, index: number): PublicPost | null {
     body,
     type: type === "ALERT" || type === "WARNING" ? type : "ADVISORY",
     active: typeof row["active"] === "boolean" ? row["active"] : true,
+    ...(typeof row["mediaUrl"] === "string" && row["mediaUrl"] ? { mediaUrl: row["mediaUrl"], mediaKind: row["mediaKind"] === "video" ? ("video" as const) : ("image" as const) } : {}),
     ...(typeof row["createdAt"] === "string" ? { createdAt: row["createdAt"] } : {}),
   };
 }

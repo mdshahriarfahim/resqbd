@@ -100,6 +100,8 @@ export const saveSiteContent = asyncHandler(async (req, res) => {
       type: ["ALERT", "WARNING", "ADVISORY"].includes(p.type) ? p.type : "ADVISORY",
       active: p.active !== false,
       createdAt: cleanStr(p.createdAt, 40) || new Date().toISOString(),
+      mediaUrl: cleanStr(p.mediaUrl, 1000),
+      mediaKind: p.mediaKind === "video" ? "video" : "image",
     }];
   });
 

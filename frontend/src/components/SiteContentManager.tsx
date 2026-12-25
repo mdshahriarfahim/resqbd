@@ -47,6 +47,23 @@ export function SiteContentManager() {
   const [uploading, setUploading] = useState(false);
   const [postForm, setPostForm] = useState({ title: "", body: "", type: "ADVISORY" as PublicPostType });
   const [editingPostId, setEditingPostId] = useState<string | null>(null);
+  const [postMedia, setPostMedia] = useState<{ mediaUrl?: string; mediaKind?: "image" | "video" }>({});
+
+  const uploadPostMedia = async (file: File | undefined) => {
+    if (!file) return;
+    setUploading(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const result = await api<{ url?: string }>("/admin/site-content/media", { method: "POST", form });
+      if (!result.url) throw new Error("The uploaded file did not return a public link");
+      setPostMedia({ mediaUrl: result.url, mediaKind: file.type.startsWith("video/") ? "video" : "image" });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not upload this file");
+    } finally {
+      setUploading(false);
+    }
+  };
   const content = draft ?? normalizeSiteContent(contentQuery.data ?? DEFAULT_SITE_CONTENT);
 
   const saveContent = useMutation({
@@ -64,6 +81,13 @@ export function SiteContentManager() {
 
   const updateContent = (update: (current: SiteContent) => SiteContent) => {
     setDraft((current) => update(current ?? normalizeSiteContent(contentQuery.data ?? DEFAULT_SITE_CONTENT)));
+  };
+
+  // for post switches and delete: change and save in one step
+  const saveNow = (update: (current: SiteContent) => SiteContent) => {
+    const next = update(content);
+    setDraft(next);
+    saveContent.mutate(next);
   };
 
   const addMedia = async (event: FormEvent<HTMLFormElement>) => {
@@ -133,20 +157,26 @@ export function SiteContentManager() {
       type: postForm.type,
       active: editingPostId ? content.posts.find((item) => item.id === editingPostId)?.active ?? true : true,
       createdAt: new Date().toISOString(),
+      ...postMedia,
     };
-    updateContent((current) => ({
-      ...current,
+    // posts are saved to the server at once, no separate Publish step
+    const next: SiteContent = {
+      ...content,
       posts: editingPostId
-        ? current.posts.map((item) => (item.id === editingPostId ? post : item))
-        : [post, ...current.posts],
-    }));
+        ? content.posts.map((item) => (item.id === editingPostId ? post : item))
+        : [post, ...content.posts],
+    };
+    setDraft(next);
+    saveContent.mutate(next);
     setPostForm({ title: "", body: "", type: "ADVISORY" });
+    setPostMedia({});
     setEditingPostId(null);
   };
 
   const startEditingPost = (post: PublicPost) => {
     setEditingPostId(post.id);
     setPostForm({ title: post.title, body: post.body, type: post.type });
+    setPostMedia(post.mediaUrl ? { mediaUrl: post.mediaUrl, mediaKind: post.mediaKind ?? "image" } : {});
   };
 
   return (
@@ -211,9 +241,22 @@ export function SiteContentManager() {
             </div>
           </div>
           <Textarea aria-label="Post message" placeholder="Notice details" rows={3} value={postForm.body} onChange={(event) => setPostForm((current) => ({ ...current, body: event.target.value }))} />
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <label className="font-semibold">Photo or video (optional)
+              <Input type="file" accept="image/*,video/mp4,video/webm" disabled={uploading} className="mt-1" onChange={(event) => { void uploadPostMedia(event.target.files?.[0]); event.target.value = ""; }} />
+            </label>
+            {uploading && <span>Uploading…</span>}
+            {postMedia.mediaUrl && (
+              <>
+                {postMedia.mediaKind === "video" ? <video src={postMedia.mediaUrl} className="h-20 rounded-md" controls /> : <img src={postMedia.mediaUrl} alt="" className="h-20 rounded-md" />}
+                <Button type="button" size="sm" variant="ghost" onClick={() => setPostMedia({})}>Remove</Button>
+              </>
+            )}
+          </div>
           <div className="flex flex-wrap gap-2">
-            <Button type="submit"><Pencil />{editingPostId ? "Update post" : "Add post"}</Button>
-            {editingPostId && <Button type="button" variant="outline" onClick={() => { setEditingPostId(null); setPostForm({ title: "", body: "", type: "ADVISORY" }); }}>Cancel edit</Button>}
+            <Button type="submit" disabled={uploading}><Pencil />{editingPostId ? "Update post" : "Add post"}</Button>
+            <Button type="button" variant="outline" disabled={!draft || saveContent.isPending} onClick={() => saveContent.mutate(content)}><Save />{saveContent.isPending ? "Publishing…" : "Publish changes"}</Button>
+            {editingPostId && <Button type="button" variant="outline" onClick={() => { setEditingPostId(null); setPostMedia({}); setPostForm({ title: "", body: "", type: "ADVISORY" }); }}>Cancel edit</Button>}
           </div>
         </form>
         <div className="divide-y divide-border">
@@ -228,9 +271,9 @@ export function SiteContentManager() {
                 <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{post.body}</p>
               </div>
               <div className="flex items-center gap-2">
-                <Switch checked={post.active} onCheckedChange={(active) => updateContent((current) => ({ ...current, posts: current.posts.map((item) => item.id === post.id ? { ...item, active } : item) }))} aria-label={`Publish ${post.title}`} />
+                <Switch checked={post.active} disabled={saveContent.isPending} onCheckedChange={(active) => saveNow((current) => ({ ...current, posts: current.posts.map((item) => item.id === post.id ? { ...item, active } : item) }))} aria-label={`Publish ${post.title}`} />
                 <Button type="button" size="sm" variant="outline" onClick={() => startEditingPost(post)}><Pencil />Edit</Button>
-                <Button type="button" size="icon" variant="ghost" title="Delete post" aria-label="Delete post" onClick={() => updateContent((current) => ({ ...current, posts: current.posts.filter((item) => item.id !== post.id) }))}><Trash2 /></Button>
+                <Button type="button" size="icon" variant="ghost" title="Delete post" aria-label="Delete post" onClick={() => saveNow((current) => ({ ...current, posts: current.posts.filter((item) => item.id !== post.id) }))}><Trash2 /></Button>
               </div>
             </article>
           ))}
